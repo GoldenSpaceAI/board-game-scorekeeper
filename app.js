@@ -31,11 +31,26 @@ function addPoint(i, by) {
   if (scoreOf(i) + by >= 0) change(i, play => { play.scores[i] += by; });
 }
 
+// Sounds for a point added or taken away, and for a draw: level with another player, and nobody ahead
+let hideDraw = 0;
+function changed(i, before) {
+  if (i < 0) return;
+  const scores = allScores(), score = scores[i];
+  play(score > before[i] ? 'add' : 'remove', i);
+  const level = scores.filter(s => s === score);
+  $('draw').hidden = !(score > 0 && level.length > 1 && score === Math.max(...scores));
+  if ($('draw').hidden) return;
+  play('draw');
+  $('draw').textContent = `Draw! ${level.join(' – ')}`;
+  clearTimeout(hideDraw);
+  hideDraw = setTimeout(() => { $('draw').hidden = true; }, 1800);
+}
+
 const returning = run({
   key: 'scorekeeper-points',
   blank: () => ({ scores: six(0) }),
   scoreOf: (play, i) => play.scores[i],
-  draw, update,
+  draw, update, changed,
   newGameText: 'All scores go back to 0. Names and colors stay.',
   // Games saved before the two pages were split
   legacy(old) {

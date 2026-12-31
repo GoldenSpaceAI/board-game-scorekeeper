@@ -64,8 +64,7 @@ function paint(node, color) {
   node.style.setProperty('--cup', ink === WHITE ? '#ffd45c' : DARK);
 }
 
-
-let app;   // the page's rules: key, blank(), scoreOf(play, i), draw(), update(popped), newGameText
+let app;   // the page's rules: key, blank(), scoreOf(play, i), draw(), update(popped), changed(i, before), newGameText
 let state; // what is saved on this device
 
 function run(rules, defaults) {
@@ -81,6 +80,7 @@ function run(rules, defaults) {
   return !!saved;
 }
 const save = () => { try { localStorage.setItem(app.key, JSON.stringify(state)); } catch { /* ignore */ } };
+const play = (...sound) => { if (state.sound) sounds.play(...sound); };
 const nameOf = i => state.names[i].trim() || `Player ${i + 1}`;
 const scoreOf = i => app.scoreOf(state.play, i);
 const allScores = () => Array.from({ length: state.n }, (_, i) => scoreOf(i));
@@ -94,23 +94,25 @@ function refresh(popped) {
 
 // Every change goes through here, so undo, saving and winning work the same on each page
 function change(i, edit) {
-  const before = scoreOf(i);
+  const before = allScores();
   state.history.push(JSON.stringify(state.play));
   if (state.history.length > 100) state.history.shift();
   edit(state.play);
   if (navigator.vibrate) navigator.vibrate(15);
   refresh(i);
   keepAwake();
-  if (state.target && !state.won && scoreOf(i) > before && scoreOf(i) >= state.target) {
+  if (state.target && !state.won && scoreOf(i) > before[i] && scoreOf(i) >= state.target) {
     for (const open of document.querySelectorAll('dialog[open]')) open.close();
     celebrate(i);
-  }
+  } else if (app.changed) app.changed(i, before);
 }
 $('undo').onclick = () => {
   if (!state.history.length) return;
   const before = allScores();
   state.play = JSON.parse(state.history.pop());
-  refresh(allScores().findIndex((s, i) => s !== before[i]));
+  const i = allScores().findIndex((s, k) => s !== before[k]);
+  refresh(i);
+  if (app.changed) app.changed(i, before);
 };
 function newGame() {
   Object.assign(state, { play: app.blank(), won: false, history: [] });
@@ -151,51 +153,14 @@ function celebrate(i) {
   setTimeout(() => win.classList.remove('fresh'), 700);
   win.showModal();
   if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 250]);
-  if (state.sound) playFanfare();
+  play('win');
 }
 $('win').addEventListener('close', () => {
-  stopFanfare();
+  sounds.hush();
   $('confetti').replaceChildren();
   if ($('win').returnValue === 'new') newGame();
   if ($('win').returnValue === 'undo') $('undo').click();
 });
-
-// The fanfare is synthesized, so there is no audio file to load
-let audio = null, volume = null;
-function playFanfare() {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  audio = audio || new Ctx();
-  audio.resume();
-  const start = audio.currentTime + 0.05;
-  volume = audio.createGain();
-  volume.gain.value = 0.5;
-  const soften = audio.createBiquadFilter();
-  soften.type = 'lowpass';
-  soften.frequency.value = 3200;
-  soften.connect(volume).connect(audio.destination);
-  const note = (freq, at, length, level, type = 'sawtooth') => {
-    const osc = audio.createOscillator(), gain = audio.createGain(), t = start + at;
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(level, t + 0.02);
-    gain.gain.setValueAtTime(level, t + length * 0.6);
-    gain.gain.linearRampToValueAtTime(0, t + length);
-    osc.connect(gain).connect(soften);
-    osc.start(t);
-    osc.stop(t + length + 0.02);
-  };
-  // Brass call: C C C E, G, E, then a held C major chord with sparkle on top
-  [[523, 0, .13], [523, .15, .13], [523, .3, .13], [659, .45, .28], [784, .75, .28], [659, 1.05, .16]]
-    .forEach(([f, at, len]) => { note(f, at, len, .22); note(f / 2, at, len, .14); });
-  [262, 392, 523, 659, 784].forEach(f => note(f, 1.25, 1.6, .13));
-  [1047, 1319, 1568, 2093, 1568, 2093, 2637].forEach((f, k) => note(f, 1.35 + k * .11, .22, .1, 'triangle'));
-}
-function stopFanfare() {
-  if (volume) volume.gain.setTargetAtTime(0, audio.currentTime, 0.05);
-}
-
 
 // Close by script so the dialogs also work in sandboxed previews
 for (const b of document.querySelectorAll('dialog button[value]')) {

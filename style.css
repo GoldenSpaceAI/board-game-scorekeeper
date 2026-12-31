@@ -33,3 +33,14 @@
 .bar [hidden]{display:none}
 .bar button:hover{background:#363c47}
 .bar button:disabled{opacity:.45;cursor:default}
+
+/* Shows for a moment when players are level */
+#draw{
+  position:fixed;left:50%;top:calc(50% - 31px);z-index:1;transform:translate(-50%,-50%);padding:.35em .8em;border-radius:14px;pointer-events:none;
+  background:#14171c;color:#fff;font-weight:800;font-size:clamp(1.7rem,8vmin,3.2rem);line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums;
+}
+#draw[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){
+  #draw{animation:meet .35s cubic-bezier(.2,1.5,.4,1)}
+  @keyframes meet{from{transform:translate(-50%,-50%) scale(.5);opacity:0}}
+}

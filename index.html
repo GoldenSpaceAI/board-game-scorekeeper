@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<output id="draw" hidden></output>
 <main id="board" aria-label="Scoreboard"></main>
 
 <nav class="bar" aria-label="Game controls">
@@ -39,7 +40,7 @@
     <label class="row">Turn top players to face the other side
       <input id="flip" type="checkbox">
     </label>
-    <label class="row">Victory sound
+    <label class="row">Sounds
       <input id="sound" type="checkbox">
     </label>
     <button class="primary" value="done">Play</button>
@@ -47,6 +48,7 @@
   </form>
 </dialog>
 
+<script src="/sounds.js"></script>
 <script src="/shared.js"></script>
 <script src="/app.js"></script>
 </body>
