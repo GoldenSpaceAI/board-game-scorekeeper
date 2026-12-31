@@ -28,15 +28,18 @@
       <legend>How many are playing?</legend>
       <div class="counts" id="counts"></div>
     </fieldset>
+    <label class="row"><span>Winning point <small>The first player to reach it wins</small></span>
+      <input id="target" type="number" min="1" max="9999" inputmode="numeric" placeholder="No limit">
+    </label>
     <fieldset>
       <legend>Names</legend>
       <div id="names"></div>
     </fieldset>
-    <label class="row">Points to win
-      <input id="target" type="number" min="1" max="9999" inputmode="numeric" placeholder="No limit">
-    </label>
     <label class="row">Turn top players to face the other side
       <input id="flip" type="checkbox">
+    </label>
+    <label class="row">Victory sound
+      <input id="sound" type="checkbox">
     </label>
     <button class="primary" value="done">Play</button>
   </form>
@@ -52,6 +55,21 @@
     </div>
   </form>
 </dialog>
+<dialog id="win" aria-labelledby="win-title">
+  <div id="confetti" aria-hidden="true"></div>
+  <form method="dialog">
+    <svg class="trophy" viewBox="0 0 96 96" aria-hidden="true"><path fill="none" stroke="#ffd45c" stroke-width="7" d="M27 20H11c0 18 7 27 20 28M69 20h16c0 18-7 27-20 28"/><path fill="#ffd45c" d="M25 10h46v24c0 17-9 28-23 28S25 51 25 34zM43 60h10v14H43zM29 74h38v12H29z"/></svg>
+    <p class="congrats">Congratulations!</p>
+    <h1 id="win-title"></h1>
+    <ol id="standings"></ol>
+    <button class="primary" value="new">New game</button>
+    <div class="actions">
+      <button value="keep">Keep playing</button>
+      <button value="undo">Undo last point</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="tip" aria-labelledby="tip-title">
   <form method="dialog">
     <h1 id="tip-title">Full screen on this device</h1>

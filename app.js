@@ -3,7 +3,7 @@ const COLORS = ['#b3382c', '#1f5fa8', '#2c7a4b', '#8a5a00', '#6b4a9e', '#0f7380'
 const KEY = 'scorekeeper';
 const $ = id => document.getElementById(id);
 
-const state = { n: 2, names: Array(6).fill(''), scores: Array(6).fill(0), target: 0, flip: false, history: [] };
+const state = { n: 2, names: Array(6).fill(''), scores: Array(6).fill(0), target: 0, flip: false, sound: true, won: false, history: [] };
 let firstRun = true;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
@@ -25,7 +25,7 @@ function drawBoard() {
   board.classList.toggle('flip', state.flip);
   board.replaceChildren(...Array.from({ length: state.n }, (_, i) => {
     const tap = el('button', { type: 'button', className: 'tap', onclick: () => change(i, 1) },
-      el('span', { className: 'name' }), el('span', { className: 'score' }));
+      el('span', { className: 'name' }), el('span', { className: 'score' }), el('span', { className: 'goal' }));
     const minus = el('button', { type: 'button', className: 'minus', textContent: '−', onclick: () => change(i, -1) });
     const panel = el('section', { className: 'panel' }, tap, minus);
     panel.style.setProperty('--c', COLORS[i]);
@@ -35,10 +35,12 @@ function drawBoard() {
 }
 
 function update(popped) {
+  if (!state.target || !state.scores.some(s => s >= state.target)) state.won = false;
   [...$('board').children].forEach((panel, i) => {
     const score = panel.querySelector('.score');
     panel.querySelector('.name').textContent = nameOf(i);
     score.textContent = state.scores[i];
+    panel.querySelector('.goal').textContent = state.target ? `of ${state.target}` : '';
     panel.querySelector('.tap').setAttribute('aria-label', `${nameOf(i)}: ${state.scores[i]}. Add a point`);
     const minus = panel.querySelector('.minus');
     minus.setAttribute('aria-label', `Remove a point from ${nameOf(i)}`);
@@ -57,9 +59,83 @@ function change(i, by) {
   if (navigator.vibrate) navigator.vibrate(15);
   update(i);
   keepAwake();
-  if (by > 0 && state.target && state.scores[i] === state.target) {
-    ask(`${nameOf(i)} wins!`, `First to ${state.target} points.`, 'Keep playing');
-  }
+  if (by > 0 && state.target && !state.won && state.scores[i] >= state.target) celebrate(i);
+}
+
+function newGame() {
+  state.scores.fill(0);
+  state.history = [];
+  update();
+}
+
+function celebrate(i) {
+  state.won = true;
+  save();
+  const win = $('win');
+  const box = $('board').children[i].getBoundingClientRect();
+  win.style.setProperty('--c', COLORS[i]);
+  win.style.setProperty('--x', `${box.x + box.width / 2}px`);
+  win.style.setProperty('--y', `${box.y + box.height / 2}px`);
+  $('win-title').textContent = `${nameOf(i)} won!`;
+  $('standings').replaceChildren(...state.scores.slice(0, state.n)
+    .map((score, p) => ({ score, p }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ score, p }) => el('li', {}, el('span', { textContent: nameOf(p) }), el('b', { textContent: score }))));
+  const rand = (min, max) => min + Math.random() * (max - min);
+  $('confetti').replaceChildren(...Array.from({ length: 70 }, (_, k) => {
+    const bit = el('i');
+    bit.style.cssText = `--k:${['#ffd45c', '#fff', '#7fe3c4', '#ff9d8a', '#a9c8ff'][k % 5]};--l:${rand(0, 100)}%;` +
+      `--t:${rand(2.2, 4.2)}s;--d:${rand(0, 1.8)}s;--s:${rand(-80, 80)}px;--r:${rand(360, 1080)}deg`;
+    return bit;
+  }));
+  win.returnValue = '';
+  win.classList.add('fresh');
+  setTimeout(() => win.classList.remove('fresh'), 700);
+  win.showModal();
+  if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 250]);
+  if (state.sound) playFanfare();
+}
+$('win').addEventListener('close', () => {
+  stopFanfare();
+  $('confetti').replaceChildren();
+  if ($('win').returnValue === 'new') newGame();
+  if ($('win').returnValue === 'undo') $('undo').click();
+});
+
+// The fanfare is synthesized, so there is no audio file to load
+let audio = null, volume = null;
+function playFanfare() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audio = audio || new Ctx();
+  audio.resume();
+  const start = audio.currentTime + 0.05;
+  volume = audio.createGain();
+  volume.gain.value = 0.5;
+  const soften = audio.createBiquadFilter();
+  soften.type = 'lowpass';
+  soften.frequency.value = 3200;
+  soften.connect(volume).connect(audio.destination);
+  const note = (freq, at, length, level, type = 'sawtooth') => {
+    const osc = audio.createOscillator(), gain = audio.createGain(), t = start + at;
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(level, t + 0.02);
+    gain.gain.setValueAtTime(level, t + length * 0.6);
+    gain.gain.linearRampToValueAtTime(0, t + length);
+    osc.connect(gain).connect(soften);
+    osc.start(t);
+    osc.stop(t + length + 0.02);
+  };
+  // Brass call: C C C E, G, E, then a held C major chord with sparkle on top
+  [[523, 0, .13], [523, .15, .13], [523, .3, .13], [659, .45, .28], [784, .75, .28], [659, 1.05, .16]]
+    .forEach(([f, at, len]) => { note(f, at, len, .22); note(f / 2, at, len, .14); });
+  [262, 392, 523, 659, 784].forEach(f => note(f, 1.25, 1.6, .13));
+  [1047, 1319, 1568, 2093, 1568, 2093, 2637].forEach((f, k) => note(f, 1.35 + k * .11, .22, .1, 'triangle'));
+}
+function stopFanfare() {
+  if (volume) volume.gain.setTargetAtTime(0, audio.currentTime, 0.05);
 }
 
 function ask(title, text, no) {
@@ -70,10 +146,7 @@ function ask(title, text, no) {
   $('ask').showModal();
 }
 $('ask').addEventListener('close', () => {
-  if ($('ask').returnValue !== 'yes') return;
-  state.scores.fill(0);
-  state.history = [];
-  update();
+  if ($('ask').returnValue === 'yes') newGame();
 });
 
 // Close by script so the dialogs also work in sandboxed previews
@@ -118,11 +191,13 @@ function setCount(n) {
 function openSetup() {
   $('target').value = state.target || '';
   $('flip').checked = state.flip;
+  $('sound').checked = state.sound;
   drawSetup();
   $('setup').showModal();
 }
 $('players').onclick = openSetup;
-$('target').oninput = e => { state.target = Math.max(0, Math.floor(+e.target.value) || 0); save(); };
+$('target').oninput = e => { state.target = Math.max(0, Math.floor(+e.target.value) || 0); state.won = false; update(); };
+$('sound').onchange = e => { state.sound = e.target.checked; save(); };
 $('flip').onchange = e => { state.flip = e.target.checked; $('board').classList.toggle('flip', state.flip); save(); };
 
 // Safari on iPad still needs the webkit names; iPhone browsers may have neither
