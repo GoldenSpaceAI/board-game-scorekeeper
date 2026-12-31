@@ -18,6 +18,7 @@
   <button id="undo" type="button">Undo</button>
   <button id="players" type="button">Players</button>
   <button id="new" type="button">New game</button>
+  <button id="full" type="button">Full screen</button>
 </nav>
 
 <dialog id="setup" aria-labelledby="setup-title">
@@ -49,6 +50,13 @@
       <button value="no" id="ask-no"></button>
       <button value="yes" class="primary">New game</button>
     </div>
+  </form>
+</dialog>
+<dialog id="tip" aria-labelledby="tip-title">
+  <form method="dialog">
+    <h1 id="tip-title">Full screen on this device</h1>
+    <p>This browser can't switch to full screen. Open the browser's Share or menu button, choose Add to Home Screen, then open the app from there.</p>
+    <button class="primary" value="ok">OK</button>
   </form>
 </dialog>
 <script src="app.js"></script>

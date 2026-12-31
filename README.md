@@ -5,6 +5,7 @@ A split-screen score counter for 2 to 6 players. Tap your side to add a point.
 - Custom player names
 - Remove a point, undo, and start a new game
 - Optional points-to-win limit
+- Full screen mode
 - Works on phones, tablets and computers, in portrait or landscape
 - Scores are saved on the device, and the app works offline after the first visit
 

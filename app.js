@@ -125,6 +125,21 @@ $('players').onclick = openSetup;
 $('target').oninput = e => { state.target = Math.max(0, Math.floor(+e.target.value) || 0); save(); };
 $('flip').onchange = e => { state.flip = e.target.checked; $('board').classList.toggle('flip', state.flip); save(); };
 
+// Safari on iPad still needs the webkit names; iPhone browsers may have neither
+const root = document.documentElement;
+const enterFull = root.requestFullscreen || root.webkitRequestFullscreen;
+const exitFull = document.exitFullscreen || document.webkitExitFullscreen;
+const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+$('full').onclick = async () => {
+  if (!enterFull) return $('tip').showModal();
+  try { await (isFull() ? exitFull.call(document) : enterFull.call(root)); } catch { $('tip').showModal(); }
+};
+for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
+  document.addEventListener(type, () => { $('full').textContent = isFull() ? 'Exit full' : 'Full screen'; });
+}
+// Opened from the home screen, the app already fills the screen
+$('full').hidden = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
 let lock = null;
 async function keepAwake() {
   if (lock && !lock.released) return;
