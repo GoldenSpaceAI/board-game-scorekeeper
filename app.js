@@ -1,83 +1,200 @@
 'use strict';
-const COLORS = ['#b3382c', '#1f5fa8', '#2c7a4b', '#8a5a00', '#6b4a9e', '#0f7380'];
+const WHITE = '#fff', DARK = '#1b1f26';
+const COLORS = [
+  ['Red', '#b3382c', WHITE], ['Blue', '#1f5fa8', WHITE], ['Green', '#2c7a4b', WHITE], ['Brown', '#8a5a00', WHITE],
+  ['Purple', '#6b4a9e', WHITE], ['Teal', '#0f7380', WHITE], ['Orange', '#f08a2c', DARK], ['White', '#f3f1ea', DARK],
+  ['Yellow', '#f2c230', DARK], ['Pink', '#b83a74', WHITE], ['Black', '#2d323b', WHITE], ['Sky blue', '#8cc8ee', DARK]
+];
 const KEY = 'scorekeeper';
 const $ = id => document.getElementById(id);
+const six = value => Array(6).fill(value);
 
-const state = { n: 2, names: Array(6).fill(''), scores: Array(6).fill(0), target: 0, flip: false, sound: true, won: false, history: [] };
+// What each game counts. CATAN players start with two settlements on the board.
+const start = {
+  points: () => ({ scores: six(0) }),
+  catan: () => ({ s: six(2), c: six(0), v: six(0), road: -1, army: -1 })
+};
+const LIMITS = { s: 5, c: 4, v: 5 };
+
+const state = {
+  mode: 'points', n: 2, names: six(''), flip: false, sound: true,
+  games: {
+    points: { play: start.points(), colors: [0, 1, 2, 3, 4, 5], target: 0, won: false, history: [] },
+    catan: { play: start.catan(), colors: [0, 1, 7, 6, 2, 3], target: 10, won: false, history: [] }
+  }
+};
 let firstRun = true;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
-  if (saved) { Object.assign(state, saved); firstRun = false; }
+  if (saved) {
+    firstRun = false;
+    for (const key of ['mode', 'n', 'names', 'flip', 'sound', 'games']) if (key in saved) state[key] = saved[key];
+    if (saved.scores) { // saved by the version before CATAN mode
+      Object.assign(state.games.points, { play: { scores: saved.scores }, target: saved.target || 0, won: !!saved.won });
+    }
+  }
 } catch { /* storage unavailable: play without saving */ }
 
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } };
 const nameOf = i => state.names[i].trim() || `Player ${i + 1}`;
+const game = () => state.games[state.mode];
+const isCatan = () => state.mode === 'catan';
+
+function scoreOf(i) {
+  const p = game().play;
+  if (!isCatan()) return p.scores[i];
+  return p.s[i] + p.c[i] * 2 + p.v[i] + (p.road === i ? 2 : 0) + (p.army === i ? 2 : 0);
+}
+const allScores = () => Array.from({ length: state.n }, (_, i) => scoreOf(i));
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...children);
   return node;
 }
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+function paint(node, color) {
+  const [, fill, ink] = COLORS[color];
+  node.style.setProperty('--c', fill);
+  node.style.setProperty('--ink', ink);
+  node.style.setProperty('--veil', ink === WHITE ? 'rgba(0,0,0,.25)' : 'rgba(27,31,38,.13)');
+  node.style.setProperty('--cup', ink === WHITE ? '#ffd45c' : DARK);
+}
 
 function drawBoard() {
   const board = $('board');
   board.dataset.n = state.n;
   board.classList.toggle('flip', state.flip);
+  board.classList.toggle('catan', isCatan());
   board.replaceChildren(...Array.from({ length: state.n }, (_, i) => {
-    const tap = el('button', { type: 'button', className: 'tap', onclick: () => change(i, 1) },
+    const tap = el('button', { type: 'button', className: 'tap', onclick: () => isCatan() ? openPieces(i) : addPoint(i, 1) },
       el('span', { className: 'name' }), el('span', { className: 'score' }), el('span', { className: 'goal' }));
-    const minus = el('button', { type: 'button', className: 'minus', textContent: '−', onclick: () => change(i, -1) });
-    const panel = el('section', { className: 'panel' }, tap, minus);
-    panel.style.setProperty('--c', COLORS[i]);
+    const panel = el('section', { className: 'panel' }, tap);
+    if (isCatan()) tap.append(el('span', { className: 'have' }));
+    else panel.append(el('button', { type: 'button', className: 'minus', textContent: '−', onclick: () => addPoint(i, -1) }));
+    paint(panel, game().colors[i]);
     return panel;
   }));
   update();
 }
 
 function update(popped) {
-  if (!state.target || !state.scores.some(s => s >= state.target)) state.won = false;
+  const { target, play } = game();
+  const scores = allScores();
+  if (!target || !scores.some(s => s >= target)) game().won = false;
   [...$('board').children].forEach((panel, i) => {
     const score = panel.querySelector('.score');
     panel.querySelector('.name').textContent = nameOf(i);
-    score.textContent = state.scores[i];
-    panel.querySelector('.goal').textContent = state.target ? `of ${state.target}` : '';
-    panel.querySelector('.tap').setAttribute('aria-label', `${nameOf(i)}: ${state.scores[i]}. Add a point`);
-    const minus = panel.querySelector('.minus');
-    minus.setAttribute('aria-label', `Remove a point from ${nameOf(i)}`);
-    minus.disabled = state.scores[i] === 0;
+    score.textContent = scores[i];
+    panel.querySelector('.goal').textContent = target ? `of ${target}` : '';
+    panel.querySelector('.tap').setAttribute('aria-label',
+      `${nameOf(i)}: ${scores[i]}. ${isCatan() ? 'Change pieces' : 'Add a point'}`);
+    if (isCatan()) {
+      panel.querySelector('.have').replaceChildren(
+        ...['s', 'c', 'v'].map(k => el('span', {}, icon(k), String(play[k][i]))),
+        ...['road', 'army'].filter(k => play[k] === i).map(k => el('span', {}, icon(k))));
+    } else {
+      const minus = panel.querySelector('.minus');
+      minus.setAttribute('aria-label', `Remove a point from ${nameOf(i)}`);
+      minus.disabled = scores[i] === 0;
+    }
     if (i === popped) { score.classList.remove('pop'); void score.offsetWidth; score.classList.add('pop'); }
   });
-  $('undo').disabled = !state.history.length;
+  $('undo').disabled = !game().history.length;
   save();
 }
 
-function change(i, by) {
-  if (state.scores[i] + by < 0) return;
-  state.scores[i] += by;
-  state.history.push([i, by]);
-  if (state.history.length > 200) state.history.shift();
+// Every change goes through here, so undo, saving and winning work the same in each game
+function change(i, edit) {
+  const g = game();
+  const before = scoreOf(i);
+  g.history.push(JSON.stringify(g.play));
+  if (g.history.length > 100) g.history.shift();
+  edit(g.play);
   if (navigator.vibrate) navigator.vibrate(15);
   update(i);
   keepAwake();
-  if (by > 0 && state.target && !state.won && state.scores[i] >= state.target) celebrate(i);
+  if (g.target && !g.won && scoreOf(i) > before && scoreOf(i) >= g.target) {
+    if ($('pieces').open) $('pieces').close();
+    celebrate(i);
+  }
+}
+function addPoint(i, by) {
+  if (scoreOf(i) + by >= 0) change(i, play => { play.scores[i] += by; });
+}
+
+function openPieces(i) {
+  paint($('pieces'), game().colors[i]);
+  $('pieces-name').textContent = nameOf(i);
+  drawPieces(i);
+  $('pieces').showModal();
+}
+function drawPieces(i) {
+  const p = game().play;
+  const { target } = game();
+  $('pieces-score').textContent = `${scoreOf(i)}${target ? ` of ${target}` : ''} points`;
+  // Redrawing replaces the buttons, so put keyboard focus back on the same one
+  const focused = document.activeElement && document.activeElement.dataset.key;
+  const act = edit => () => { change(i, edit); if ($('pieces').open) drawPieces(i); };
+  const row = (key, title, note, control) =>
+    el('div', { className: 'piece' }, icon(key), el('div', {}, title, el('small', { textContent: note })), control);
+  const button = (key, text, label, enabled, edit) => {
+    const b = el('button', { type: 'button', textContent: text, disabled: !enabled, onclick: act(edit) });
+    b.dataset.key = key;
+    b.setAttribute('aria-label', label);
+    return b;
+  };
+  const stepper = (k, what, canAdd, canRemove, add, remove) => el('div', { className: 'step' },
+    button(`${k}-`, '−', `Remove a ${what}`, canRemove, remove),
+    el('b', { textContent: p[k][i] }),
+    button(`${k}+`, '+', `Add a ${what}`, canAdd, add));
+  const award = (key, title, note) => {
+    const holder = p[key], mine = holder === i;
+    const b = button(key, mine ? 'Has it' : holder < 0 ? 'Give' : 'Take', `${title} for ${nameOf(i)}`, true,
+      play => { play[key] = mine ? -1 : i; });
+    b.className = 'award';
+    b.setAttribute('aria-pressed', mine);
+    return row(key, title, !mine && holder >= 0 ? `${nameOf(holder)} has it` : note, b);
+  };
+  $('pieces-rows').replaceChildren(
+    row('s', 'Settlements', '1 point each', stepper('s', 'settlement', p.s[i] < LIMITS.s, p.s[i] > 0,
+      play => { play.s[i]++; }, play => { play.s[i]--; })),
+    row('c', 'Cities', '2 points each', stepper('c', 'city',
+      p.c[i] < LIMITS.c && p.s[i] > 0, p.c[i] > 0 && p.s[i] < LIMITS.s,
+      play => { play.c[i]++; play.s[i]--; }, play => { play.c[i]--; play.s[i]++; })),
+    row('v', 'Victory point cards', '1 point each', stepper('v', 'victory point card',
+      p.v[i] < LIMITS.v, p.v[i] > 0, play => { play.v[i]++; }, play => { play.v[i]--; })),
+    award('road', 'Longest Road', '2 points, 5+ roads'),
+    award('army', 'Largest Army', '2 points, 3+ knights'));
+  if (focused) {
+    const again = $('pieces-rows').querySelector(`[data-key="${focused}"]`);
+    if (again) again.focus();
+  }
 }
 
 function newGame() {
-  state.scores.fill(0);
-  state.history = [];
+  Object.assign(game(), { play: start[state.mode](), won: false, history: [] });
   update();
 }
 
 function celebrate(i) {
-  state.won = true;
+  game().won = true;
   save();
   const win = $('win');
   const box = $('board').children[i].getBoundingClientRect();
-  win.style.setProperty('--c', COLORS[i]);
+  paint(win, game().colors[i]);
   win.style.setProperty('--x', `${box.x + box.width / 2}px`);
   win.style.setProperty('--y', `${box.y + box.height / 2}px`);
   $('win-title').textContent = `${nameOf(i)} won!`;
-  $('standings').replaceChildren(...state.scores.slice(0, state.n)
+  $('standings').replaceChildren(...allScores()
     .map((score, p) => ({ score, p }))
     .sort((a, b) => b.score - a.score)
     .map(({ score, p }) => el('li', {}, el('span', { textContent: nameOf(p) }), el('b', { textContent: score }))));
@@ -155,14 +272,23 @@ for (const b of document.querySelectorAll('dialog button[value]')) {
 }
 
 $('undo').onclick = () => {
-  const last = state.history.pop();
-  if (!last) return;
-  state.scores[last[0]] -= last[1];
-  update(last[0]);
+  const g = game();
+  if (!g.history.length) return;
+  const before = allScores();
+  g.play = JSON.parse(g.history.pop());
+  update(allScores().findIndex((s, i) => s !== before[i]));
 };
-$('new').onclick = () => ask('Start a new game?', 'All scores go back to 0. Player names stay.', 'Cancel');
+$('new').onclick = () => ask('Start a new game?', isCatan()
+  ? 'Everyone goes back to 2 settlements. Names and colors stay.'
+  : 'All scores go back to 0. Names and colors stay.', 'Cancel');
 
+let picking = -1; // the player whose color palette is open
 function drawSetup() {
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === state.mode);
+  $('mode-note').textContent = isCatan()
+    ? 'Tap a player to add settlements, cities, cards and awards. Points are counted for you.'
+    : 'Tap a player to add one point. Works for any game.';
+  $('target').value = game().target || '';
   $('counts').replaceChildren(...[2, 3, 4, 5, 6].map(n => {
     const b = el('button', { type: 'button', textContent: n, onclick: () => setCount(n) });
     b.setAttribute('aria-pressed', n === state.n);
@@ -175,28 +301,68 @@ function drawSetup() {
       oninput: () => { state.names[i] = input.value; update(); }
     });
     input.setAttribute('aria-label', `Name of player ${i + 1}`);
-    const row = el('div', { className: 'field' }, el('i'), input);
-    row.style.setProperty('--c', COLORS[i]);
-    return row;
+    const color = game().colors[i];
+    const swatch = el('button', { type: 'button', className: 'swatch', textContent: '▾', onclick: () => {
+      picking = picking === i ? -1 : i;
+      drawSetup();
+      $('names').querySelectorAll('.field .swatch')[i].focus();
+    } });
+    swatch.setAttribute('aria-label', `Color of player ${i + 1}: ${COLORS[color][0]}. Change`);
+    swatch.setAttribute('aria-expanded', picking === i);
+    paint(swatch, color);
+    const box = el('div', {}, el('div', { className: 'field' }, swatch, input));
+    if (picking === i) box.append(palette(i));
+    return box;
   }));
 }
+function palette(i) {
+  const { colors } = game();
+  return el('div', { className: 'palette' }, ...COLORS.map(([name], c) => {
+    const owner = colors.slice(0, state.n).indexOf(c);
+    const b = el('button', { type: 'button', className: 'swatch', textContent: owner === i ? '✓' : '', onclick: () => {
+      const other = colors.indexOf(c);
+      if (other >= 0) colors[other] = colors[i]; // someone has it already: swap
+      colors[i] = c;
+      picking = -1;
+      drawSetup();
+      drawBoard();
+      $('names').querySelectorAll('.field .swatch')[i].focus();
+    } });
+    b.title = name;
+    b.setAttribute('aria-label', owner >= 0 && owner !== i ? `${name}, swap with ${nameOf(owner)}` : name);
+    paint(b, c);
+    return b;
+  }));
+}
+for (const b of $('modes').children) {
+  b.onclick = () => { state.mode = b.dataset.mode; picking = -1; drawSetup(); drawBoard(); };
+}
 function setCount(n) {
+  if (n === state.n) return;
   state.n = n;
-  state.scores.fill(0, n);
-  state.history = state.history.filter(([i]) => i < n);
+  picking = -1;
+  // Players who leave lose their points, so undo can't bring them back
+  for (const mode of ['points', 'catan']) {
+    const g = state.games[mode], blank = start[mode]();
+    for (const key in blank) {
+      if (Array.isArray(blank[key])) g.play[key].splice(n, 6, ...blank[key].slice(n));
+      else if (g.play[key] >= n) g.play[key] = -1;
+    }
+    g.history = [];
+  }
   drawSetup();
   drawBoard();
   $('counts').children[n - 2].focus();
 }
 function openSetup() {
-  $('target').value = state.target || '';
+  picking = -1;
   $('flip').checked = state.flip;
   $('sound').checked = state.sound;
   drawSetup();
   $('setup').showModal();
 }
 $('players').onclick = openSetup;
-$('target').oninput = e => { state.target = Math.max(0, Math.floor(+e.target.value) || 0); state.won = false; update(); };
+$('target').oninput = e => { game().target = Math.max(0, Math.floor(+e.target.value) || 0); game().won = false; update(); };
 $('sound').onchange = e => { state.sound = e.target.checked; save(); };
 $('flip').onchange = e => { state.flip = e.target.checked; $('board').classList.toggle('flip', state.flip); save(); };
 

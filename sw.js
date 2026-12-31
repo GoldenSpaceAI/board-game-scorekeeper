@@ -1,5 +1,5 @@
 // Network first, so updates show at once; the cache is only for offline play.
-const CACHE = 'scorekeeper-v3';
+const CACHE = 'scorekeeper-v4';
 const FILES = ['./', 'style.css', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys =>

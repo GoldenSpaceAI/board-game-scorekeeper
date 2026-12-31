@@ -12,6 +12,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-s" viewBox="0 0 24 24"><path d="M12 4 3 12v9h18v-9z"/></symbol>
+  <symbol id="i-c" viewBox="0 0 24 24"><path d="M8 2 2 8v13h20V12h-8V8z"/></symbol>
+  <symbol id="i-v" viewBox="0 0 24 24"><path d="m12 2 3 7 7.5.6-5.7 5 1.7 7.4-6.5-4-6.5 4 1.7-7.4-5.7-5L9 9z"/></symbol>
+  <symbol id="i-road" viewBox="0 0 24 24"><path d="M2 17 17 2l5 5L7 22z"/></symbol>
+  <symbol id="i-army" viewBox="0 0 24 24"><path d="M12 2 3 5v7c0 5 4 8 9 10 5-2 9-5 9-10V5z"/></symbol>
+</svg>
+
 <main id="board" aria-label="Scoreboard"></main>
 
 <nav class="bar" aria-label="Game controls">
@@ -25,6 +33,14 @@
   <form method="dialog">
     <h1 id="setup-title">Players</h1>
     <fieldset>
+      <legend>Game</legend>
+      <div class="modes" id="modes">
+        <button type="button" data-mode="points">Points</button>
+        <button type="button" data-mode="catan">CATAN</button>
+      </div>
+      <p class="note" id="mode-note"></p>
+    </fieldset>
+    <fieldset>
       <legend>How many are playing?</legend>
       <div class="counts" id="counts"></div>
     </fieldset>
@@ -32,7 +48,7 @@
       <input id="target" type="number" min="1" max="9999" inputmode="numeric" placeholder="No limit">
     </label>
     <fieldset>
-      <legend>Names</legend>
+      <legend>Names and colors</legend>
       <div id="names"></div>
     </fieldset>
     <label class="row">Turn top players to face the other side
@@ -55,17 +71,25 @@
     </div>
   </form>
 </dialog>
+<dialog id="pieces" aria-labelledby="pieces-name">
+  <form method="dialog">
+    <header><h1 id="pieces-name"></h1><output id="pieces-score"></output></header>
+    <div id="pieces-rows"></div>
+    <button class="primary" value="done">Done</button>
+  </form>
+</dialog>
+
 <dialog id="win" aria-labelledby="win-title">
   <div id="confetti" aria-hidden="true"></div>
   <form method="dialog">
-    <svg class="trophy" viewBox="0 0 96 96" aria-hidden="true"><path fill="none" stroke="#ffd45c" stroke-width="7" d="M27 20H11c0 18 7 27 20 28M69 20h16c0 18-7 27-20 28"/><path fill="#ffd45c" d="M25 10h46v24c0 17-9 28-23 28S25 51 25 34zM43 60h10v14H43zM29 74h38v12H29z"/></svg>
+    <svg class="trophy" viewBox="0 0 96 96" aria-hidden="true"><path fill="none" stroke="var(--cup)" stroke-width="7" d="M27 20H11c0 18 7 27 20 28M69 20h16c0 18-7 27-20 28"/><path fill="var(--cup)" d="M25 10h46v24c0 17-9 28-23 28S25 51 25 34zM43 60h10v14H43zM29 74h38v12H29z"/></svg>
     <p class="congrats">Congratulations!</p>
     <h1 id="win-title"></h1>
     <ol id="standings"></ol>
     <button class="primary" value="new">New game</button>
     <div class="actions">
       <button value="keep">Keep playing</button>
-      <button value="undo">Undo last point</button>
+      <button value="undo">Undo last tap</button>
     </div>
   </form>
 </dialog>
