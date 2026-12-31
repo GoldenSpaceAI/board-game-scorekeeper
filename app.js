@@ -76,6 +76,11 @@ $('ask').addEventListener('close', () => {
   update();
 });
 
+// Close by script so the dialogs also work in sandboxed previews
+for (const b of document.querySelectorAll('dialog button[value]')) {
+  b.addEventListener('click', e => { e.preventDefault(); b.closest('dialog').close(b.value); });
+}
+
 $('undo').onclick = () => {
   const last = state.history.pop();
   if (!last) return;
