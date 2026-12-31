@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14171c">
+<meta name="description" content="Tap-to-score keeper for board games, 2 to 6 players.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Board Game Scorekeeper</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="board" aria-label="Scoreboard"></main>
+
+<nav class="bar" aria-label="Game controls">
+  <button id="undo" type="button">Undo</button>
+  <button id="players" type="button">Players</button>
+  <button id="new" type="button">New game</button>
+</nav>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <form method="dialog">
+    <h1 id="setup-title">Players</h1>
+    <fieldset>
+      <legend>How many are playing?</legend>
+      <div class="counts" id="counts"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Names</legend>
+      <div id="names"></div>
+    </fieldset>
+    <label class="row">Points to win
+      <input id="target" type="number" min="1" max="9999" inputmode="numeric" placeholder="No limit">
+    </label>
+    <label class="row">Turn top players to face the other side
+      <input id="flip" type="checkbox">
+    </label>
+    <button class="primary" value="done">Play</button>
+  </form>
+</dialog>
+
+<dialog id="ask" aria-labelledby="ask-title">
+  <form method="dialog">
+    <h1 id="ask-title"></h1>
+    <p id="ask-text"></p>
+    <div class="actions">
+      <button value="no" id="ask-no"></button>
+      <button value="yes" class="primary">New game</button>
+    </div>
+  </form>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>
