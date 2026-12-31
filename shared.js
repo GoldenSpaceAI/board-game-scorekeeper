@@ -56,15 +56,19 @@ function icon(name) {
   svg.append(use);
   return svg;
 }
+const darker = hex => `rgb(${[1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * .68)).join()})`;
 function paint(node, color) {
   const [, fill, ink] = COLORS[color];
   node.style.setProperty('--c', fill);
   node.style.setProperty('--ink', ink);
+  node.style.setProperty('--edge', darker(fill));
   node.style.setProperty('--veil', ink === WHITE ? 'rgba(0,0,0,.25)' : 'rgba(27,31,38,.13)');
   node.style.setProperty('--cup', ink === WHITE ? '#ffd45c' : DARK);
 }
 
-let app;   // the page's rules: key, blank(), scoreOf(play, i), draw(), update(popped), changed(i, before), newGameText
+// The page's rules. Always: key, blank(), scoreOf(play, i), draw(), update(popped), newGameText, legacy(old).
+// If the page needs them: mend(state), settle(play), changed(i, before, old), winner(i), win(i), celebrated(i), fresh().
+let app;
 let state; // what is saved on this device
 
 function run(rules, defaults) {
@@ -75,6 +79,7 @@ function run(rules, defaults) {
     saved = JSON.parse(localStorage.getItem(app.key)) || app.legacy(JSON.parse(localStorage.getItem('scorekeeper')));
   } catch { /* storage unavailable: play without saving */ }
   if (saved) Object.assign(state, saved);
+  if (app.mend) app.mend(state);
   app.draw();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   return !!saved;
@@ -86,36 +91,48 @@ const scoreOf = i => app.scoreOf(state.play, i);
 const allScores = () => Array.from({ length: state.n }, (_, i) => scoreOf(i));
 
 function refresh(popped) {
+  if (app.settle) app.settle(state.play);
   if (!state.target || !allScores().some(s => s >= state.target)) state.won = false;
   app.update(popped);
   $('undo').disabled = !state.history.length;
   save();
 }
 
-// Every change goes through here, so undo, saving and winning work the same on each page
-function change(i, edit) {
-  const before = allScores();
+function remember() {
   state.history.push(JSON.stringify(state.play));
   if (state.history.length > 100) state.history.shift();
+}
+// Every change goes through here, so undo, saving and winning work the same on each page
+function change(i, edit) {
+  const before = allScores(), old = JSON.parse(JSON.stringify(state.play));
+  remember();
   edit(state.play);
   if (navigator.vibrate) navigator.vibrate(15);
   refresh(i);
   keepAwake();
-  if (state.target && !state.won && scoreOf(i) > before[i] && scoreOf(i) >= state.target) {
-    for (const open of document.querySelectorAll('dialog[open]')) open.close();
-    celebrate(i);
-  } else if (app.changed) app.changed(i, before);
+  if (!findWinner(i, before) && app.changed) app.changed(i, before, old);
+}
+function findWinner(i, before) {
+  if (!state.target || state.won) return false;
+  const winner = app.winner ? app.winner() : scoreOf(i) > before[i] && scoreOf(i) >= state.target ? i : -1;
+  if (winner < 0) return false;
+  state.won = true;
+  save();
+  for (const open of document.querySelectorAll('dialog[open]')) open.close();
+  (app.win || celebrate)(winner);
+  return true;
 }
 $('undo').onclick = () => {
   if (!state.history.length) return;
-  const before = allScores();
+  const before = allScores(), old = state.play;
   state.play = JSON.parse(state.history.pop());
+  if (app.settle) app.settle(state.play);
   const i = allScores().findIndex((s, k) => s !== before[k]);
   refresh(i);
-  if (app.changed) app.changed(i, before);
+  if (app.changed) app.changed(i, before, old);
 };
 function newGame() {
-  Object.assign(state, { play: app.blank(), won: false, history: [] });
+  Object.assign(state, { play: app.blank(), won: false, history: [] }, app.fresh ? app.fresh() : {});
   refresh();
 }
 function ask(title, text, no) {
@@ -129,10 +146,8 @@ $('new').onclick = () => ask('Start a new game?', app.newGameText, 'Cancel');
 $('ask').addEventListener('close', () => { if ($('ask').returnValue === 'yes') newGame(); });
 
 function celebrate(i) {
-  state.won = true;
-  save();
   const win = $('win');
-  const box = document.querySelectorAll('.panel, .card')[i].getBoundingClientRect();
+  const box = document.querySelectorAll('.panel, .plate')[i].getBoundingClientRect();
   paint(win, state.colors[i]);
   win.style.setProperty('--x', `${box.x + box.width / 2}px`);
   win.style.setProperty('--y', `${box.y + box.height / 2}px`);
@@ -154,6 +169,7 @@ function celebrate(i) {
   win.showModal();
   if (navigator.vibrate) navigator.vibrate([80, 60, 80, 60, 250]);
   play('win');
+  if (app.celebrated) app.celebrated(i);
 }
 $('win').addEventListener('close', () => {
   sounds.hush();

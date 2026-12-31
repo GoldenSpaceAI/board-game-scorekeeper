@@ -89,6 +89,6 @@ const sounds = (() => {
   return {
     play(name, ...args) { if (wake()) all[name](...args); },
     hush() { if (ctx) all.hush(); },
-    extend(make) { Object.assign(all, make({ note, bell, get ctx() { return ctx; }, get out() { return out; }, get hiss() { return hiss; } })); }
+    extend(make) { Object.assign(all, make({ note, bell, parts: () => ({ ctx, out, hiss }) })); }
   };
 })();
